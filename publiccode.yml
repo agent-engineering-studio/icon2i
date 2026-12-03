@@ -1,0 +1,65 @@
+# The card of icon2i for the software catalogue of Developers Italia.
+# Check it with: docker run --rm -i italia/publiccode-parser-go /dev/stdin < publiccode.yml
+publiccodeYmlVersion: "0"
+name: icon2i
+url: "https://github.com/agent-engineering-studio/icon2i.git"
+landingURL: "https://agentengineering.it/icon2i/"
+releaseDate: "2026-12-03"
+softwareVersion: "0.1.0"
+platforms: [linux, mac, windows]
+categories: [data-collection, data-analytics]
+usedBy: []
+developmentStatus: development
+softwareType: library
+intendedAudience:
+  scope: [environment, emergency-services, local-authorities, science-and-technology]
+  countries: [IT]
+description:
+  it:
+    shortDescription: La pioggia delle prossime ore sull'Italia dal modello ICON-2I dell'Agenzia ItaliaMeteo
+    longDescription: >
+      icon2i legge la pioggia prevista dal modello meteorologico nazionale ICON-2I dell'Agenzia
+      ItaliaMeteo (2,2 km sull'Italia, due corse al giorno, 72 ore di previsione) dai suoi dati
+      aperti su MeteoHub (CC BY 4.0, senza chiave). Scarica una corsa, ne tiene le ultime due e
+      restituisce la pioggia di ogni ora come griglia o in un elenco di punti, con «non detto»
+      dove la corsa non arriva, mai zero. Ha la stessa forma dei lettori del radar di dpc-radar:
+      il radar per le ore passate, il modello per quelle a venire. Non usa dati personali né
+      chiavi. È una previsione, non una misura, e non è un sistema di allerta: l'allerta
+      ufficiale resta il bollettino di criticità del Dipartimento della Protezione Civile.
+    features:
+      - Le corse di ICON-2I su MeteoHub, scaricate una volta e tenute su disco
+      - La pioggia di ogni ora come differenza di due totali
+      - La pioggia in un elenco di punti, ora per ora
+      - Lettura dei GRIB2 con rasterio, senza eccodes
+      - Riga di comando con uscita CSV
+  en:
+    shortDescription: The rain of the next hours over Italy from ICON-2I, the model of the Agenzia ItaliaMeteo
+    longDescription: >
+      icon2i reads the rain forecast by the national weather model ICON-2I of the Agenzia
+      ItaliaMeteo (2.2 km over Italy, two runs a day, 72 hours ahead) from its open data on
+      MeteoHub (CC BY 4.0, no key). It downloads a run, keeps the last two, and returns the rain
+      of every hour as a grid or at a list of points, with "not said" where the run does not
+      reach, never zero. It has the shape of dpc-radar's radar readers: the radar for the hours
+      gone, the model for the hours to come. It uses no personal data and no keys. It is a
+      forecast, not a measure, and not an alert system: the official alert stays the criticality
+      bulletin of the Civil Protection Department.
+    features:
+      - The runs of ICON-2I on MeteoHub, downloaded once and kept on disk
+      - The rain of every hour as the difference of two totals
+      - The rain at a list of points, hour by hour
+      - GRIB2 read with rasterio, no eccodes
+      - A command line with CSV output
+legal:
+  license: Apache-2.0
+  mainCopyrightOwner: Agent Engineering Studio
+maintenance:
+  type: community
+  contacts:
+    - name: Giuseppe Zileni
+localisation:
+  localisationReady: true
+  availableLanguages: [it, en]
+IT:
+  countryExtensionVersion: "1.0"
+  riuso:
+    codiceIPA: ""   # empty until the software belongs to a public administration
