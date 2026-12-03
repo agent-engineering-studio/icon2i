@@ -5,7 +5,7 @@ name: icon2i
 url: "https://github.com/agent-engineering-studio/icon2i.git"
 landingURL: "https://agentengineering.it/icon2i/"
 releaseDate: "2026-12-03"
-softwareVersion: "0.1.0"
+softwareVersion: "0.1.1"
 platforms: [linux, mac, windows]
 categories: [data-collection, data-analytics]
 usedBy: []

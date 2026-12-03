@@ -6,6 +6,15 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-03
+
+### Changed
+
+- The README in full, as dpc-radar's: ICON-2I in plain words, the open data
+  behind it (grid, runs, licence), the quick start, the hours gone and the
+  hours to come with dpc-radar, the traps already met, the API at a glance.
+  No change to the code.
+
 ## [0.1.0] - 2026-12-03
 
 ### Added
@@ -21,5 +30,6 @@ All notable changes to this project are documented here. The format follows
 - The data folder of the Limen libraries (`$ICON2I_DATA_DIR`,
   `$DATA_ROOT/icon2i`), from `limen_common.data_dir`.
 
-[Unreleased]: https://github.com/agent-engineering-studio/icon2i/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/agent-engineering-studio/icon2i/compare/v0.1.1...HEAD
+[0.1.1]: https://github.com/agent-engineering-studio/icon2i/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/agent-engineering-studio/icon2i/releases/tag/v0.1.0
