@@ -4,8 +4,8 @@ publiccodeYmlVersion: "0"
 name: icon2i
 url: "https://github.com/agent-engineering-studio/icon2i.git"
 landingURL: "https://agentengineering.it/icon2i/"
-releaseDate: "2026-12-03"
-softwareVersion: "0.1.1"
+releaseDate: "2026-12-05"
+softwareVersion: "0.2.0"
 platforms: [linux, mac, windows]
 categories: [data-collection, data-analytics]
 usedBy: []
@@ -32,6 +32,9 @@ description:
       - La pioggia in un elenco di punti, ora per ora
       - Lettura dei GRIB2 con rasterio, senza eccodes
       - Riga di comando con uscita CSV
+      - File verificati prima di tenerli (corsa, parametro, griglia, ogni ora) con manifest e hash
+      - Temperatura, punto di rugiada, vento a 10 m e umidità del suolo, verificati con ecCodes
+      - Archivio delle corse per la ricerca, con pin, retention e replay senza rete
   en:
     shortDescription: The rain of the next hours over Italy from ICON-2I, the model of the Agenzia ItaliaMeteo
     longDescription: >
@@ -49,6 +52,9 @@ description:
       - The rain at a list of points, hour by hour
       - GRIB2 read with rasterio, no eccodes
       - A command line with CSV output
+      - Files checked before they are kept (run, parameter, grid, every hour), with manifest and hash
+      - Temperature, dew point, 10 m wind and soil moisture, checked against ecCodes
+      - An archive of runs for research, with pins, retention and offline replay
 legal:
   license: Apache-2.0
   mainCopyrightOwner: Agent Engineering Studio

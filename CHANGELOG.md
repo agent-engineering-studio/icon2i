@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-05
+
 ### Added
 
 - `icon2i.inspect` and `Inventory`: what a GRIB file holds, read from its tags
@@ -92,6 +94,7 @@ All notable changes to this project are documented here. The format follows
 - The data folder of the Limen libraries (`$ICON2I_DATA_DIR`,
   `$DATA_ROOT/icon2i`), from `limen_common.data_dir`.
 
-[Unreleased]: https://github.com/agent-engineering-studio/icon2i/compare/v0.1.1...HEAD
+[Unreleased]: https://github.com/agent-engineering-studio/icon2i/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/agent-engineering-studio/icon2i/compare/v0.1.1...v0.2.0
 [0.1.1]: https://github.com/agent-engineering-studio/icon2i/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/agent-engineering-studio/icon2i/releases/tag/v0.1.0
