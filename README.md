@@ -151,7 +151,7 @@ icon2i does the subtraction.
 | **Access** | open, no key, no account |
 | **Runs** | 00 and 12 UTC, one folder each: `2026120300/` |
 | **Ahead** | 72 hours, one field an hour (73 fields with the start) |
-| **Grid** | regular latitude-longitude, 0.025° (about 2.5 km), 761 × 761 points, from 33.7°N to 48.9°N and from 3°E to 22°E |
+| **Grid** | regular latitude-longitude, 0.025° of longitude by 0.02° of latitude (about 2 km), 761 × 761 points, from 33.7°N to 48.9°N and from 3°E to 22°E; the model itself runs at about 2.2 km |
 | **Variable read** | `TOT_PREC`, the precipitation since the start of the run, kg/m² (= mm) |
 | **Format** | one GRIB2 file a variable a run, about 80 MB for `TOT_PREC` |
 | **Kept** | the runs of the last few days |
@@ -197,8 +197,11 @@ async with MeteoHub() as hub:
     file = await hub.newest()  # the newest run with TOT_PREC, on disk
 ```
 
-`newest()` skips a run that is still being written, downloads the file once
-(a second call finds it on disk), and keeps the last two runs.
+`newest()` skips a run that is still being written (no file yet, or a file
+without every hour), downloads the file once (a second call finds it on disk),
+checks it before keeping it, and keeps the last two runs. Next to each file a
+manifest (`TOT_PREC_2026120312.grib.json`) says where it came from, when, and
+its SHA-256.
 
 ### 3. The rain of an hour, of a day
 
@@ -255,12 +258,13 @@ The two libraries do not import each other: the data pass as plain types.
 
 ```bash
 icon2i runs                         # the runs MeteoHub keeps, the newest first
-icon2i fetch [--folder DIR]         # download the newest TOT_PREC, print its path
-icon2i rain LON LAT [--hours N] [--start 2026-12-03T06:00Z] [--file F]
+icon2i fetch [--folder DIR]         # download the newest TOT_PREC, checked, print its path
+icon2i rain LON LAT [--hours N] [--start 2026-12-03T06:00Z] [--file F] [--unverified]
+icon2i inspect FILE                 # what a GRIB file holds, checked, and its manifest, as JSON
 ```
 
 `rain` writes CSV (`time,rain_mm`, empty where the run does not say) and the
-run and the credit on stderr.
+run and the credit on stderr; a partial or unverified run is said there too.
 
 ## Where the files go
 
@@ -268,9 +272,15 @@ run and the credit on stderr.
 else `$DATA_ROOT/icon2i` (the root shared with
 [Limen](https://github.com/agent-engineering-studio/limen) and the other
 libraries), else `./data/icon2i`: the rule of
-[limen-common](https://github.com/agent-engineering-studio/limen-common). A
-file is written through a temporary one and a rename: a crash never leaves
-half a file.
+[limen-common](https://github.com/agent-engineering-studio/limen-common).
+
+A download is written aside (`.part`), checked, hashed, given its manifest and
+only then renamed into place: a crash never leaves half a file, and a reader
+never sees an unchecked one. Two processes fetching the same file wait for
+each other (`<file>.lock`). A file that fails its check goes to
+`quarantine/` (the last four are kept) and is downloaded again; a file of an
+older version of the library, without a manifest, is checked and adopted,
+with its times left unknown rather than invented.
 
 ## How it works
 
@@ -280,12 +290,17 @@ half a file.
   libraries (`limen_common.http`): 429 and 5xx retried, `Retry-After`
   honoured, waits capped at 30 s.
 - **The file.** rasterio opens it with the GRIB driver of GDAL: one band an
-  hour. The time of each band is read from the file (`GRIB_REF_TIME`,
-  `GRIB_VALID_TIME`), not assumed; a file without them is read from the run
-  in its name.
+  hour. What it holds is read from its tags and checked (`icon2i.inspect`):
+  one run, one parameter, one band a time, in order, the grid of ICON-2I,
+  and for `TOT_PREC` the accumulation since the start of the run (template
+  4.8, process 1). Missing hours make the run `partial`; they are never
+  filled. A file without its times is refused, unless read with
+  `Run(path, unverified=True)`.
 - **The rain.** The rain of `(end - window, end]` is the band at `end` minus
   the band at `end - window`, read one band at a time: a run is never held
-  in memory whole.
+  in memory whole. A fall of the total within the rounding of the file
+  (`TOLERANCE_MM`, 0.01 mm) is no rain; a larger fall is not known (NaN,
+  counted in `Field.resets`), never zero.
 - **At places.** A lon/lat point falls in one pixel of the grid; no
   interpolation, so the value is the model's own.
 
@@ -295,7 +310,9 @@ half a file.
 |---|---|---|
 | **GDAL calls it a rate** | the bands say `TPRATE`, `kg/(m^2*s)`; the values are a total in mm since the start | reads them as totals and subtracts |
 | **A run being written** | the folder of the newest run exists before its file | `newest()` takes the run before |
-| **Rounding** | a total can go down by a hair from one hour to the next | a negative difference is 0, not negative rain |
+| **Rounding** | a total can go down by a hair from one hour to the next (at most 0.0039 mm on the run audited) | a fall within 0.01 mm is 0; a larger one is NaN, not 0 and not negative rain |
+| **Several files a variable** | `W_SO/` holds four files, one a depth | name the one with `level=`; never the first by chance |
+| **A file cut short** | a download that stops early, an HTML page instead of GRIB | size checked against the listing, inventory checked, then quarantine and one more try |
 | **The first hour** | band 1 is the start: zero everywhere | the rain of an hour starts at band 2 |
 | **80 MB twice a day** | a disk that fills | the last two runs kept |
 | **Status "operational test"** | the GRIB header says `PROD_STATUS=1` | read as published; the agency publishes it as its operational forecast |
@@ -321,9 +338,12 @@ half a file.
 | `MeteoHub(client=None)` | the open data of ICON-2I on MeteoHub; an async context manager |
 | `.runs()` | the runs MeteoHub keeps, newest first |
 | `.files(run, variable="TOT_PREC")` | the GRIB files of a variable of a run; empty while it is written |
-| `.download(run, variable)` / `.fetch(run, variable, folder=)` | the file as bytes / on disk, downloaded if missing |
-| `.newest(variable, folder=, keep=2)` | the file of the newest run that has it, on disk; the older beyond `keep` deleted |
-| `Run(path)` | one run: `start`, `times`, `last`, `shape` |
+| `.listing(run, variable)` | the files with their level, server time and size |
+| `.download(run, variable, level=)` / `.fetch(run, variable, folder=, level=)` | the file as bytes / on disk, downloaded if missing, checked, with its manifest |
+| `.newest(variable, folder=, keep=2)` | the file of the newest complete run that has it, on disk; the older beyond `keep` deleted |
+| `inspect(path, Expected())` | an `Inventory`: run, leads, levels, parameter, grid, `complete` or `partial` |
+| `Manifest.read(path)` | the manifest of a file kept: source, hash, times seen and downloaded, licence |
+| `Run(path, unverified=False, tolerance_mm=0.01)` | one run: `start`, `times`, `last`, `shape`, `status`, `missing`, `verified` |
 | `.rain(end, window=1 h)` | a `Field`: the rain of `(end - window, end]`; `None` outside the run |
 | `.total(time)` | a `Field`: the precipitation since the start |
 | `.fields(start, end)` / `.hourly(points, start, end)` | the rain of every hour in `(start, end]`: grids / at points |
