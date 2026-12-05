@@ -29,6 +29,18 @@ All notable changes to this project are documented here. The format follows
   direction the wind comes from), checked for one run, one time, one grid.
 - `icon2i variables` and `icon2i sample VARIABLE LON LAT`.
 - The report of the surface fields (`docs/reports/surface-fields.md`).
+- `Archive`: runs kept for science apart from the hot cache
+  (`$DATA_ROOT/icon2i/archive/<run>/`): `inventory` (what MeteoHub lists,
+  written down as first seen, nothing downloaded), `acquire` (idempotent,
+  checked, with `first_seen` from the first sighting), `pin`/`unpin`,
+  `retain` (a dry run unless `apply=True`, pinned runs never removed),
+  `verify`, offline `run`/`surface`, `restore` into the hot cache. Locks on
+  every file it writes; no database. (#3)
+- `MeteoHub.fetch(first_seen=)`, `MeteoHub.now`, `manifest.lock_sync`.
+- `icon2i fetch --run --variable --level --archive --allow-partial` and
+  `icon2i archive inventory|list|pin|unpin|retain|verify|restore`.
+- `Run.totals_at` and `run.read_points`: the batch reader.
+- `benchmarks/hourly.py` and the report `docs/reports/archive-batch.md`.
 
 ### Changed
 
@@ -47,6 +59,10 @@ All notable changes to this project are documented here. The format follows
 - A total that falls by more than rounding (0.01 mm) is NaN, counted in
   `Field.resets`; it was clipped to 0. Infinite values are `None` at points.
 - Naive datetimes are refused.
+- `Run.hourly` and `Surface.sample` open the file once and read each band
+  once, only the window of the points: 8 538 nodes over 72 hours in 2.4 s
+  instead of 19.3 s, same values. With the dataset open, GDAL's block cache
+  (`GDAL_CACHEMAX`) holds decoded bands: see the report to bound it.
 
 ### Fixed
 

@@ -36,6 +36,7 @@ import numpy as np
 import rasterio
 from affine import Affine
 from rasterio.warp import transform as warp_points
+from rasterio.windows import Window
 
 from icon2i.errors import Icon2iError
 from icon2i.grib import (
@@ -273,7 +274,64 @@ class Run:
         The same signature as ``dpc_radar``'s ``MergingArchive.hourly``: the
         radar for the hours gone, the model for the hours to come.
         """
-        return {f.time: f.sample(points) for f in self.fields(start, end)}
+        hours = self.hours(start, end)
+        if not hours:
+            return {}
+        totals = self.totals_at(points, sorted({h - HOUR for h in hours} | set(hours)))
+        out: dict[datetime, list[float | None]] = {}
+        for hour in hours:
+            rain, _ = difference(totals[hour], totals[hour - HOUR], self.tolerance_mm)
+            out[hour] = [None if math.isnan(v) else v for v in rain.tolist()]
+        return out
+
+    def totals_at(
+        self, points: list[tuple[float, float]], times: list[datetime]
+    ) -> dict[datetime, np.ndarray]:
+        """The total since the start at each point, at each of ``times`` (NaN where not known).
+
+        The batch reader behind :meth:`hourly`: the file is opened once, each
+        band read once, and only the window that holds the points; no field
+        of the whole grid is kept. Memory grows with points by times, not with
+        the grid. A point outside the grid is NaN.
+        """
+        rows, cols, inside = pixels(self.shape, self.transform, self.crs, points)
+        return read_points(
+            self.path, [self._band[aware(t)] for t in times], times, rows, cols, inside
+        )
+
+
+def read_points(
+    path: Path,
+    bands: list[int],
+    times: list[datetime],
+    rows: np.ndarray,
+    cols: np.ndarray,
+    inside: np.ndarray,
+    dtype: str = "float32",
+) -> dict[datetime, np.ndarray]:
+    """The value of ``bands`` at the pixels ``rows, cols`` (NaN outside and not known).
+
+    Reads, for each band, the window that bounds the pixels inside the grid,
+    as :meth:`Run.total` would read the band: ``dtype`` (float32 for the
+    rain, float64 for the surface fields), nodata and non-finite values NaN.
+    """
+    out: dict[datetime, np.ndarray] = {}
+    if not inside.any():
+        return {t: np.full(len(rows), np.nan, dtype=dtype) for t in times}
+    r0, r1 = int(rows[inside].min()), int(rows[inside].max()) + 1
+    c0, c1 = int(cols[inside].min()), int(cols[inside].max()) + 1
+    window = Window.from_slices((r0, r1), (c0, c1))
+    local_r, local_c = np.where(inside, rows - r0, 0), np.where(inside, cols - c0, 0)
+    with rasterio.open(path) as src:
+        for band, time in zip(bands, times, strict=True):
+            data: np.ndarray = src.read(band, window=window).astype(dtype)
+            nodata = src.nodatavals[band - 1]
+            found = data[local_r, local_c]
+            if nodata is not None:
+                found[found == nodata] = np.nan
+            found[~np.isfinite(found) | ~inside] = np.nan
+            out[time] = found
+    return out
 
 
 def _from_name(
@@ -308,4 +366,14 @@ def _start_from_name(path: Path) -> datetime:
     return datetime.strptime(found.group(1), "%Y%m%d%H").replace(tzinfo=UTC)
 
 
-__all__ = ["EXPECTED", "HOUR", "TOLERANCE_MM", "Field", "Run", "aware", "difference", "pixels"]
+__all__ = [
+    "EXPECTED",
+    "HOUR",
+    "TOLERANCE_MM",
+    "Field",
+    "Run",
+    "aware",
+    "difference",
+    "pixels",
+    "read_points",
+]

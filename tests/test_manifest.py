@@ -85,3 +85,20 @@ async def test_a_stale_lock_is_taken_over_and_a_live_one_waited(tmp_path: Path) 
     with pytest.raises(Icon2iError, match="locked"):
         async with lock(target, poll_s=0.01, wait_s=0.03):
             pass
+
+
+def test_the_sync_lock(tmp_path: Path) -> None:
+    from icon2i.manifest import lock_sync
+
+    target = tmp_path / "pins.json"
+    with lock_sync(target):
+        assert (tmp_path / "pins.json.lock").exists()
+        with pytest.raises(Icon2iError, match="locked"), lock_sync(target, wait_s=0.02):
+            pass
+    assert not (tmp_path / "pins.json.lock").exists()
+    held = tmp_path / "pins.json.lock"
+    held.write_text("1")
+    old = time.time() - 4000
+    os.utime(held, (old, old))
+    with lock_sync(target):  # a stale lock is taken over
+        pass

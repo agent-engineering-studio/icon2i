@@ -233,7 +233,10 @@ for hour, values in rain.items():
 ```
 
 A place outside the grid gets `None`, an hour beyond the run is not in the
-answer: "the run does not say", never 0.
+answer: "the run does not say", never 0. The file is opened once and each band
+read once, whatever the number of places: 8 538 places over 72 hours take
+about 2 s (19 s in 0.1), with the same values
+([report](docs/reports/archive-batch.md)).
 
 ### 5. Temperature, humidity, wind, soil
 
@@ -259,6 +262,29 @@ refused as unavailable rather than guessed. `W_SO` is 0 where there is no
 soil (the sea): `None`, not "dry". The
 [report](docs/reports/surface-fields.md) has the matrix and the check
 against ecCodes.
+
+### 6. Runs kept for science: the archive
+
+`newest()` keeps the last two runs and deletes the older: a cache. For a
+backtest or a case to replay, the archive keeps runs until you say:
+
+```python
+from icon2i import Archive
+
+archive = Archive()  # $DATA_ROOT/icon2i/archive
+async with MeteoHub() as hub:
+    await archive.inventory(hub)  # on a schedule: when each file was first seen
+    await archive.acquire(hub, run)  # downloaded once, checked, with its manifest
+archive.pin(run)  # never removed
+archive.retain(keep=14)  # a dry run: what would go; apply=True to remove
+archive.run(run).hourly(places, start, end)  # replay, with no network
+archive.restore(run, to=folder)  # back into the hot cache, checked
+```
+
+Each manifest keeps three times apart: `server_modified` (MeteoHub's
+listing), `first_seen` (this library's first sighting) and `retrieved_at` (the
+download). The download time is never passed off as the time the data became
+available.
 
 ## The hours gone and the hours to come, with dpc-radar
 
@@ -286,6 +312,8 @@ icon2i runs                         # the runs MeteoHub keeps, the newest first
 icon2i fetch [--folder DIR]         # download the newest TOT_PREC, checked, print its path
 icon2i rain LON LAT [--hours N] [--start 2026-12-03T06:00Z] [--file F] [--unverified]
 icon2i inspect FILE                 # what a GRIB file holds, checked, and its manifest, as JSON
+icon2i fetch --run 2026120512 --variable T_2M [--level L] [--archive]   # one run, explicit
+icon2i archive inventory|list|pin RUN|unpin RUN|retain --keep N [--apply]|verify|restore RUN
 icon2i variables                    # the surface variables read, and those not
 icon2i sample T_2M LON LAT [--hours N] [--file F] [--file-level L] [--level L]
 ```
@@ -341,7 +369,8 @@ with its times left unknown rather than invented.
 | **Several files a variable** | `W_SO/` holds four files, one a depth | name the one with `level=`; never the first by chance |
 | **A file cut short** | a download that stops early, an HTML page instead of GRIB | size checked against the listing, inventory checked, then quarantine and one more try |
 | **The first hour** | band 1 is the start: zero everywhere | the rain of an hour starts at band 2 |
-| **80 MB twice a day** | a disk that fills | the last two runs kept |
+| **80 MB twice a day** | a disk that fills | the hot cache keeps the last two runs; the archive keeps what you pin and retain |
+| **The download time is not the publication time** | a backtest that thinks a forecast was available earlier or later than it was | three times in the manifest, each named for what it is |
 | **Status "operational test"** | the GRIB header says `PROD_STATUS=1` | read as published; the agency publishes it as its operational forecast |
 
 ## What it does not do
@@ -379,6 +408,8 @@ with its times left unknown rather than invented.
 | `Surface(path, "T_2M")` | an instantaneous surface field: `field(time, level=)`, `fields`, `sample(points, start, end)` |
 | `relative_humidity(t, td)` / `wind(u, v)` | RH (%) / speed (m/s) and direction (° from) as `SurfaceField`s |
 | `SURFACE` / `UNAVAILABLE` | the variables read, as audited / those not, and why |
+| `Archive(root=None)` | the runs kept for science: `inventory`, `acquire`, `pin`, `retain`, `verify`, `run`, `surface`, `restore` |
+| `Run.totals_at(points, times)` | the batch reader behind `hourly`: totals at points, one read a band |
 | `CREDIT` | `"Agenzia ItaliaMeteo, ICON-2I, CC BY 4.0"` |
 
 The [reference](https://agentengineering.it/icon2i/) has every argument.
