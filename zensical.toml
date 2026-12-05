@@ -12,6 +12,11 @@ nav = [
   { "Reference" = [
     { "MeteoHub" = "api/meteohub.md" },
     { "A run" = "api/run.md" },
+    { "What a file holds" = "api/grib.md" },
+    { "The manifest" = "api/manifest.md" },
+  ] },
+  { "Reports" = [
+    { "GRIB integrity" = "reports/grib-integrity.md" },
   ] },
   { "Changelog" = "changelog.md" },
   { "Contributing" = "contributing.md" },

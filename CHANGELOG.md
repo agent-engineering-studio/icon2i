@@ -6,6 +6,43 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- `icon2i.inspect` and `Inventory`: what a GRIB file holds, read from its tags
+  and checked: one run, one parameter, one band a time and level, in order,
+  the grid of ICON-2I, the leads expected (`complete` or `partial`), and the
+  accumulation since the start for `TOT_PREC` (template 4.8, process 1). (#2)
+- A manifest next to each file kept (`<file>.json`, `icon2i-manifest/1`):
+  source URL, upstream name, SHA-256, size, leads, status, the server's time
+  of the file, when it was first seen and when downloaded, licence and credit.
+- `MeteoHub.listing` (files with level, server time and size), `level=` on
+  `download`, `fetch` and `newest`, `MeteoHub.verify`, `PartialRunError`.
+- `Run.status`, `Run.missing`, `Run.verified`, `Field.resets`, `TOLERANCE_MM`.
+- `icon2i inspect FILE` and `icon2i rain --unverified`.
+- The report of the audit of MeteoHub (`docs/reports/grib-integrity.md`).
+
+### Changed
+
+- `fetch` checks before it keeps: staged download, size against the listing,
+  inventory, hash, manifest, then the rename; a lock per file; a bounded
+  number of attempts; a file that fails goes to `quarantine/`. A file on disk
+  must still match its manifest; a file of 0.1.x is checked and adopted with
+  its times left unknown. `verify=False` keeps the old trust in the disk.
+- `newest` skips a run whose file is partial, and deletes the older files
+  (and their manifests) only after the new one is in place.
+- `download` of a variable with several files (one a level) needs `level=`;
+  it no longer takes the first listed.
+- `Run` refuses a file without its times, with two runs, a time twice, bands
+  out of order or another variable; `Run(path, unverified=True)` reads a file
+  without its times from the run in its name, marked unverified.
+- A total that falls by more than rounding (0.01 mm) is NaN, counted in
+  `Field.resets`; it was clipped to 0. Infinite values are `None` at points.
+- Naive datetimes are refused.
+
+### Fixed
+
+- The grid in the README: 0.02° of latitude, not 0.025°.
+
 ## [0.1.1] - 2026-12-03
 
 ### Changed

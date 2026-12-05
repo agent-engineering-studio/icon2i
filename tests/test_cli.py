@@ -1,11 +1,12 @@
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 import httpx
 import pytest
 
-from icon2i import cli
+from icon2i import Expected, MeteoHub, cli
 from icon2i.errors import Icon2iError
 from tests.conftest import ramp, write_run
 
@@ -48,6 +49,7 @@ def test_runs_and_fetch(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     index = '<a href="2026120212/">x</a>'
+    body = write_run(tmp_path / "src.tif", ramp(3)).read_bytes()
 
     def handle(request: httpx.Request) -> httpx.Response:
         path = request.url.path
@@ -55,15 +57,36 @@ def test_runs_and_fetch(
             return httpx.Response(200, text=index)
         if path.endswith("TOT_PREC/"):
             return httpx.Response(200, text='<a href="f.grib">f</a>')
-        return httpx.Response(200, content=b"GRIB")
+        return httpx.Response(200, content=body)
 
-    real = httpx.AsyncClient
+    def hub() -> MeteoHub:
+        return MeteoHub(
+            httpx.AsyncClient(transport=httpx.MockTransport(handle)),
+            expected=Expected(leads=3, shape=None, transform=None),
+        )
 
-    def mocked(*args: object, **kwargs: object) -> httpx.AsyncClient:
-        return real(transport=httpx.MockTransport(handle))
-
-    monkeypatch.setattr(httpx, "AsyncClient", mocked)
+    monkeypatch.setattr(cli, "_hub", hub)
     assert cli.main(["runs"]) == 0
     assert capsys.readouterr().out.strip() == "2026-12-02T12:00Z"
     assert cli.main(["fetch", "--folder", str(tmp_path)]) == 0
-    assert capsys.readouterr().out.strip() == str(tmp_path / "TOT_PREC_2026120212.grib")
+    found = tmp_path / "TOT_PREC_2026120212.grib"
+    assert capsys.readouterr().out.strip() == str(found)
+    assert cli.main(["inspect", str(found)]) == 0
+    shown = json.loads(capsys.readouterr().out)
+    assert shown["status"] == "complete" and shown["leads"] == [0, 1, 2, 3]
+    assert shown["manifest"]["origin"] == "downloaded"
+    assert cli.main(["inspect", str(tmp_path / "src.tif")]) == 0
+    assert json.loads(capsys.readouterr().out)["manifest"] is None
+
+
+def test_the_default_hub() -> None:
+    assert isinstance(cli._hub(), MeteoHub)
+
+
+def test_an_unverified_file_says_so(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    file = write_run(tmp_path / "TOT_PREC_2026120212.tif", ramp(2), tags=False)
+    assert cli.main(["rain", "15.25", "37.75", "--file", str(file)]) == 1
+    assert "unverified=True" in capsys.readouterr().err
+    assert cli.main(["rain", "15.25", "37.75", "--file", str(file), "--unverified"]) == 0
+    err = capsys.readouterr().err
+    assert "# unverified" in err and "# partial run" in err
