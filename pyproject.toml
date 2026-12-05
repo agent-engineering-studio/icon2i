@@ -1,6 +1,6 @@
 [project]
 name = "icon2i"
-version = "0.1.1"
+version = "0.2.0"
 description = "The rain of the next hours over Italy from ICON-2I, the weather model of the Agenzia ItaliaMeteo, read from its open data on MeteoHub"
 readme = "README.md"
 requires-python = ">=3.12"
