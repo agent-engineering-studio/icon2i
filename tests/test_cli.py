@@ -90,3 +90,73 @@ def test_an_unverified_file_says_so(tmp_path: Path, capsys: pytest.CaptureFixtur
     assert cli.main(["rain", "15.25", "37.75", "--file", str(file), "--unverified"]) == 0
     err = capsys.readouterr().err
     assert "# unverified" in err and "# partial run" in err
+
+
+def test_variables(capsys: pytest.CaptureFixture[str]) -> None:
+    assert cli.main(["variables"]) == 0
+    lines = capsys.readouterr().out.splitlines()
+    assert lines[0] == "variable,status,unit,level,description"
+    assert any(line.startswith("T_2M,validated,°C") for line in lines)
+    assert any(line.startswith("RH_2M,unavailable") for line in lines)
+
+
+def test_sample_a_surface_variable(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    import numpy as np
+
+    totals = [np.full((10, 10), v, dtype="float32") for v in (1.5, 2.5)]
+    file = write_run(tmp_path / "t.tif", totals, kind="T_2M")
+    assert cli.main(["sample", "T_2M", "15.25", "37.75", "--file", str(file)]) == 0
+    out = capsys.readouterr()
+    assert out.out.splitlines() == [
+        "time,t_2m_°C",
+        "2026-12-02T12:00Z,1.500",
+        "2026-12-02T13:00Z,2.500",
+    ]
+    assert "# partial run" in out.err
+    assert cli.main(["sample", "RH_2M", "15", "38", "--file", str(file)]) == 1
+    assert "relative_humidity" in capsys.readouterr().err
+    assert cli.main(["sample", "T_2M", "30", "50", "--file", str(file), "--hours", "0"]) == 0
+    assert capsys.readouterr().out.splitlines()[1] == "2026-12-02T12:00Z,"
+
+
+def test_sample_fetches_the_newest(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    import numpy as np
+
+    totals = [np.full((10, 10), 3.0, dtype="float32") for _ in range(4)]
+    body = write_run(tmp_path / "u.tif", totals, kind="U_10M").read_bytes()
+
+    def handle(request: httpx.Request) -> httpx.Response:
+        path = request.url.path
+        if path.endswith("LEVELS/"):
+            return httpx.Response(200, text='<a href="2026120212/">x</a>')
+        if path.endswith("U_10M/"):
+            return httpx.Response(200, text='<a href="a_2026120212_heightAboveGround-10.grib">')
+        if path.endswith(".grib"):
+            return httpx.Response(200, content=body)
+        return httpx.Response(200, text="")
+
+    def hub() -> MeteoHub:
+        return MeteoHub(
+            httpx.AsyncClient(transport=httpx.MockTransport(handle)),
+            expected=Expected(leads=3, shape=None, transform=None),
+        )
+
+    monkeypatch.setattr(cli, "_hub", hub)
+    args = ["sample", "U_10M", "15.25", "37.75", "--folder", str(tmp_path), "--hours", "1"]
+    assert cli.main(args) == 0
+    assert capsys.readouterr().out.splitlines()[1:] == [
+        "2026-12-02T12:00Z,3.000",
+        "2026-12-02T13:00Z,3.000",
+    ]
+    assert (tmp_path / "U_10M_2026120212.grib").exists()
+    monkeypatch.setattr(
+        cli,
+        "_hub",
+        lambda: MeteoHub(
+            httpx.AsyncClient(transport=httpx.MockTransport(lambda r: httpx.Response(200, text="")))
+        ),
+    )
+    assert cli.main(["sample", "T_2M", "15", "38", "--folder", str(tmp_path)]) == 1
+    assert "no complete run with T_2M" in capsys.readouterr().err

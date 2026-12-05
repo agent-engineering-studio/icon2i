@@ -152,14 +152,14 @@ icon2i does the subtraction.
 | **Runs** | 00 and 12 UTC, one folder each: `2026120300/` |
 | **Ahead** | 72 hours, one field an hour (73 fields with the start) |
 | **Grid** | regular latitude-longitude, 0.025° of longitude by 0.02° of latitude (about 2 km), 761 × 761 points, from 33.7°N to 48.9°N and from 3°E to 22°E; the model itself runs at about 2.2 km |
-| **Variable read** | `TOT_PREC`, the precipitation since the start of the run, kg/m² (= mm) |
+| **Variables read** | `TOT_PREC`, the precipitation since the start of the run, kg/m² (= mm); `T_2M`, `TD_2M` (°C), `U_10M`, `V_10M` (m/s), `W_SO` (kg/m², 8 soil layers) |
 | **Format** | one GRIB2 file a variable a run, about 80 MB for `TOT_PREC` |
 | **Kept** | the runs of the last few days |
 
 The folder of a run holds one folder a variable (cloud cover, temperature,
 wind, CAPE, …); `ICON_2I_shortname_parameter_index.txt` lists them.
 `MeteoHub.fetch(run, "T_2M")` downloads any of them; `Run` reads
-precipitation.
+precipitation, `Surface` the surface fields audited (below).
 
 ## Who is it for, and what you can build
 
@@ -235,6 +235,31 @@ for hour, values in rain.items():
 A place outside the grid gets `None`, an hour beyond the run is not in the
 answer: "the run does not say", never 0.
 
+### 5. Temperature, humidity, wind, soil
+
+```python
+from icon2i import Surface, relative_humidity, wind
+
+async with MeteoHub() as hub:
+    t = Surface(await hub.newest("T_2M"), "T_2M")
+    td = Surface(await hub.newest("TD_2M"), "TD_2M")
+    u = Surface(await hub.newest("U_10M"), "U_10M")
+    v = Surface(await hub.newest("V_10M"), "V_10M")
+    soil = Surface(await hub.newest("W_SO", level="depthBelowLandLayer-1"), "W_SO")
+
+noon = t.start + timedelta(hours=24)
+t.sample(places, noon, noon)  # {noon: [15.4, 6.4, 11.4]} °C
+rh = relative_humidity(t.field(noon), td.field(noon))  # %, Magnus
+speed, direction = wind(u.field(noon), v.field(noon))  # m/s, degrees the wind comes from
+```
+
+These fields are instantaneous: the value at the hour, never a difference.
+Only the variables audited are read (`icon2i variables`); the others are
+refused as unavailable rather than guessed. `W_SO` is 0 where there is no
+soil (the sea): `None`, not "dry". The
+[report](docs/reports/surface-fields.md) has the matrix and the check
+against ecCodes.
+
 ## The hours gone and the hours to come, with dpc-radar
 
 `Run.hourly(points, start, end)` has the signature of dpc-radar's readers
@@ -261,6 +286,8 @@ icon2i runs                         # the runs MeteoHub keeps, the newest first
 icon2i fetch [--folder DIR]         # download the newest TOT_PREC, checked, print its path
 icon2i rain LON LAT [--hours N] [--start 2026-12-03T06:00Z] [--file F] [--unverified]
 icon2i inspect FILE                 # what a GRIB file holds, checked, and its manifest, as JSON
+icon2i variables                    # the surface variables read, and those not
+icon2i sample T_2M LON LAT [--hours N] [--file F] [--file-level L] [--level L]
 ```
 
 `rain` writes CSV (`time,rain_mm`, empty where the run does not say) and the
@@ -326,8 +353,9 @@ with its times left unknown rather than invented.
   bulletin of the Dipartimento della Protezione Civile and of the Regions.
 - **It does not read the clock.** "The newest run" is the newest MeteoHub
   lists; "from now" is the caller's.
-- **It reads precipitation only**, today. Other variables download, but `Run`
-  does not interpret them.
+- **It reads the variables it has audited only**: `TOT_PREC`, `T_2M`,
+  `TD_2M`, `U_10M`, `V_10M`, `W_SO`. Others download, but are not
+  interpreted.
 - **No probability.** One run, one forecast: how likely the rain is, a single
   run cannot say.
 
@@ -348,6 +376,9 @@ with its times left unknown rather than invented.
 | `.total(time)` | a `Field`: the precipitation since the start |
 | `.fields(start, end)` / `.hourly(points, start, end)` | the rain of every hour in `(start, end]`: grids / at points |
 | `Field.sample(points)` | values at lon/lat points: the pixel each falls in, `None` outside |
+| `Surface(path, "T_2M")` | an instantaneous surface field: `field(time, level=)`, `fields`, `sample(points, start, end)` |
+| `relative_humidity(t, td)` / `wind(u, v)` | RH (%) / speed (m/s) and direction (° from) as `SurfaceField`s |
+| `SURFACE` / `UNAVAILABLE` | the variables read, as audited / those not, and why |
 | `CREDIT` | `"Agenzia ItaliaMeteo, ICON-2I, CC BY 4.0"` |
 
 The [reference](https://agentengineering.it/icon2i/) has every argument.

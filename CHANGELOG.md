@@ -20,6 +20,15 @@ All notable changes to this project are documented here. The format follows
 - `Run.status`, `Run.missing`, `Run.verified`, `Field.resets`, `TOLERANCE_MM`.
 - `icon2i inspect FILE` and `icon2i rain --unverified`.
 - The report of the audit of MeteoHub (`docs/reports/grib-integrity.md`).
+- `Surface` and `SurfaceField`: the instantaneous surface fields audited on
+  MeteoHub and checked against ecCodes: `T_2M`, `TD_2M` (°C, from K if GDAL
+  does not convert), `U_10M`, `V_10M` (m/s), `W_SO` (kg/m², eight soil
+  layers in four files; 0 where there is no soil is `None`). `SURFACE` and
+  `UNAVAILABLE`: the matrix of what is read and what is not, and why. (#1)
+- `relative_humidity` (Magnus, Alduchov and Eskridge 1996) and `wind` (speed,
+  direction the wind comes from), checked for one run, one time, one grid.
+- `icon2i variables` and `icon2i sample VARIABLE LON LAT`.
+- The report of the surface fields (`docs/reports/surface-fields.md`).
 
 ### Changed
 
