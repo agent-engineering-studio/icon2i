@@ -11,6 +11,7 @@ radar or a rain gauge.
 
 from importlib.metadata import PackageNotFoundError, version
 
+from icon2i.archive import Archive
 from icon2i.errors import Icon2iError, PartialRunError
 from icon2i.grib import Expected, Inventory, inspect
 from icon2i.local import default_directory
@@ -39,6 +40,7 @@ __all__ = [
     "TOLERANCE_MM",
     "TOT_PREC",
     "UNAVAILABLE",
+    "Archive",
     "Expected",
     "Field",
     "Icon2iError",

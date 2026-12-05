@@ -160,3 +160,72 @@ def test_sample_fetches_the_newest(
     )
     assert cli.main(["sample", "T_2M", "15", "38", "--folder", str(tmp_path)]) == 1
     assert "no complete run with T_2M" in capsys.readouterr().err
+
+
+def test_fetch_a_run_into_the_archive_and_the_archive_commands(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from tests.test_meteohub import SMALL, site
+
+    transport, _ = site(tmp_path, newest_partial=True)
+
+    def hub() -> MeteoHub:
+        return MeteoHub(httpx.AsyncClient(transport=transport), expected=SMALL)
+
+    monkeypatch.setattr(cli, "_hub", hub)
+    root = tmp_path / "arch"
+    base = ["--archive-dir", str(root)]
+    # The newest run is partial: the archive takes the one before.
+    assert cli.main(["fetch", "--archive", *base]) == 0
+    assert capsys.readouterr().out.strip().endswith("2026120200/TOT_PREC_2026120200.grib")
+    assert cli.main(["fetch", "--run", "2026120212", *base]) == 1
+    assert "partial" in capsys.readouterr().err
+    assert cli.main(["fetch", "--run", "2026120212", "--allow-partial", *base]) == 0
+    capsys.readouterr()
+    assert cli.main(["fetch", "--run", "2026120200", "--folder", str(tmp_path / "hot")]) == 0
+    assert capsys.readouterr().out.strip() == str(tmp_path / "hot/TOT_PREC_2026120200.grib")
+    with pytest.raises(SystemExit):
+        cli.main(["fetch", "--run", "2026-12-02"])
+    capsys.readouterr()
+
+    assert cli.main(["archive", *base, "list"]) == 0
+    rows = capsys.readouterr().out.splitlines()
+    assert rows[0] == "run,variable,level,status,bytes,pinned,file"
+    assert {r.split(",")[0] for r in rows[1:]} == {"2026120212", "2026120200"}
+    assert cli.main(["archive", *base, "inventory"]) == 0
+    seen = capsys.readouterr().out.splitlines()
+    assert seen[0].startswith("run,variable,file") and len(seen) == 3
+    assert cli.main(["archive", *base, "pin", "2026120200"]) == 0
+    assert "pinned 2026120200" in capsys.readouterr().out
+    assert cli.main(["archive", *base, "retain", "--keep", "0"]) == 0
+    out = capsys.readouterr()
+    assert "would remove" in out.out and "2026120212" in out.out and "kept: 2026120200" in out.err
+    assert cli.main(["archive", *base, "retain", "--keep", "0", "--apply"]) == 0
+    assert "removed" in capsys.readouterr().out
+    assert cli.main(["archive", *base, "unpin", "2026120200"]) == 0
+    capsys.readouterr()
+    assert cli.main(["archive", *base, "verify"]) == 0
+    assert capsys.readouterr().out.startswith("ok ")
+    hot = tmp_path / "restored"
+    assert cli.main(["archive", *base, "restore", "2026120200", "--folder", str(hot)]) == 0
+    assert capsys.readouterr().out.strip() == str(hot / "TOT_PREC_2026120200.grib")
+    (root / "2026120200" / "TOT_PREC_2026120200.grib").write_bytes(b"x")
+    assert cli.main(["archive", *base, "verify"]) == 1
+    assert capsys.readouterr().out.startswith("FAIL ")
+    assert cli.main(["archive", *base, "retain", "--keep", "0", "--apply"]) == 0
+    assert "kept: none" in capsys.readouterr().err
+
+
+def test_fetch_finds_no_run(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    def handle(request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith("LEVELS/"):
+            return httpx.Response(200, text='<a href="2026120212/">x</a>')
+        return httpx.Response(200, text="")
+
+    monkeypatch.setattr(
+        cli, "_hub", lambda: MeteoHub(httpx.AsyncClient(transport=httpx.MockTransport(handle)))
+    )
+    assert cli.main(["fetch", "--variable", "T_2M", "--folder", str(tmp_path)]) == 1
+    assert "no complete run with T_2M" in capsys.readouterr().err

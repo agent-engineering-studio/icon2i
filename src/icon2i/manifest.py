@@ -24,7 +24,7 @@ import hashlib
 import json
 import os
 import time
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Iterator
 from dataclasses import asdict, dataclass, field
 from datetime import datetime
 from pathlib import Path
@@ -141,6 +141,42 @@ class Manifest:
             return False
 
 
+def _try_lock(target: Path, stale_s: float) -> bool:
+    """Take ``target`` if free or stale; ``False`` if another writer holds it."""
+    try:
+        fd = os.open(target, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+    except FileExistsError:
+        try:
+            age = time.time() - target.stat().st_mtime
+        except FileNotFoundError:
+            return False
+        if age > stale_s:
+            target.unlink(missing_ok=True)
+        return False
+    with os.fdopen(fd, "w") as handle:
+        handle.write(str(os.getpid()))
+    return True
+
+
+@contextlib.contextmanager
+def lock_sync(
+    path: Path, *, stale_s: float = 1800.0, poll_s: float = 0.05, wait_s: float = 60.0
+) -> Iterator[None]:
+    """:func:`lock` for code that is not async: a small file read, changed and written."""
+    target = path.with_name(path.name + ".lock")
+    target.parent.mkdir(parents=True, exist_ok=True)
+    waited = 0.0
+    while not _try_lock(target, stale_s):
+        if waited >= wait_s:
+            raise Icon2iError(f"{path.name} is locked by another writer ({target})")
+        time.sleep(poll_s)
+        waited += poll_s
+    try:
+        yield
+    finally:
+        target.unlink(missing_ok=True)
+
+
 @contextlib.asynccontextmanager
 async def lock(
     path: Path, *, stale_s: float = 1800.0, poll_s: float = 0.2, wait_s: float = 3600.0
@@ -154,29 +190,25 @@ async def lock(
     target = path.with_name(path.name + ".lock")
     target.parent.mkdir(parents=True, exist_ok=True)
     waited = 0.0
-    while True:
-        try:
-            fd = os.open(target, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
-        except FileExistsError:
-            try:
-                age = time.time() - target.stat().st_mtime
-            except FileNotFoundError:
-                continue
-            if age > stale_s:
-                target.unlink(missing_ok=True)
-                continue
-            if waited >= wait_s:
-                raise Icon2iError(f"{path.name} is locked by another writer ({target})") from None
-            await asyncio.sleep(poll_s)
-            waited += poll_s
-            continue
-        with os.fdopen(fd, "w") as handle:
-            handle.write(str(os.getpid()))
-        break
+    while not _try_lock(target, stale_s):
+        if waited >= wait_s:
+            raise Icon2iError(f"{path.name} is locked by another writer ({target})")
+        await asyncio.sleep(poll_s)
+        waited += poll_s
     try:
         yield
     finally:
         target.unlink(missing_ok=True)
 
 
-__all__ = ["CREDIT", "LICENSE", "SCHEMA", "Manifest", "Origin", "lock", "sha256", "sidecar"]
+__all__ = [
+    "CREDIT",
+    "LICENSE",
+    "SCHEMA",
+    "Manifest",
+    "Origin",
+    "lock",
+    "lock_sync",
+    "sha256",
+    "sidecar",
+]

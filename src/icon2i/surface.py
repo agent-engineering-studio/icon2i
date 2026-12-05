@@ -37,6 +37,7 @@ point, never "dry".
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -48,7 +49,7 @@ from affine import Affine
 
 from icon2i.errors import Icon2iError
 from icon2i.grib import PARAMETERS, Expected, Inventory, Status, inspect
-from icon2i.run import _sample, aware
+from icon2i.run import _sample, aware, pixels, read_points
 
 #: The run in the eye of :class:`Surface`: ICON-2I's 72 hours, on any grid.
 EXPECTED: Final = Expected(shape=None, transform=None)
@@ -296,8 +297,27 @@ class Surface:
         end: datetime,
         level: str | None = None,
     ) -> dict[datetime, list[float | None]]:
-        """The value at every hour in ``[start, end]``, per lon/lat point, in :attr:`unit`."""
-        return {f.time: f.sample(points) for f in self.fields(start, end, level)}
+        """The value at every hour in ``[start, end]``, per lon/lat point, in :attr:`unit`.
+
+        The batch reader of :meth:`icon2i.Run.hourly`: the file opened once,
+        each band read once, only the window of the points.
+        """
+        which = self._level(level)
+        start, end = aware(start), aware(end)
+        pairs = [(t, self.inventory.band(t, which)) for t in self.times if start <= t <= end]
+        times = [t for t, b in pairs if b is not None]
+        bands = [b for _, b in pairs if b is not None]
+        rows, cols, inside = pixels(self.shape, self.transform, self.crs, points)
+        found = read_points(self.path, bands, times, rows, cols, inside, "float64")
+        out: dict[datetime, list[float | None]] = {}
+        for time in times:
+            data = found[time]
+            if self.variable.zero_is_none:
+                data[data == 0.0] = np.nan
+            if self._source_unit == "K":
+                data -= KELVIN
+            out[time] = [None if math.isnan(v) else float(np.float32(v)) for v in data.tolist()]
+        return out
 
 
 def _together(a: SurfaceField, b: SurfaceField, want: tuple[str, str]) -> None:

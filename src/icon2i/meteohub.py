@@ -190,6 +190,10 @@ class MeteoHub:
         response.raise_for_status()
         return response
 
+    def now(self) -> datetime:
+        """The time of the clock given to this instance (UTC by default)."""
+        return self._clock()
+
     async def runs(self) -> list[datetime]:
         """The runs MeteoHub keeps, the newest first."""
         return parse_runs((await self._get(f"{self._base}/")).text)
@@ -258,6 +262,7 @@ class MeteoHub:
         level: str | None = None,
         verify: bool = True,
         allow_partial: bool = False,
+        first_seen: datetime | None = None,
     ) -> Path:
         """The file of a variable of a run on disk, downloaded if it is not there, checked.
 
@@ -272,7 +277,9 @@ class MeteoHub:
         behaviour: a file on disk is trusted as it is.
 
         ``folder`` defaults to the library's
-        (:func:`icon2i.local.default_directory`).
+        (:func:`icon2i.local.default_directory`). ``first_seen`` is when the
+        file was first seen listed, if known earlier than this call
+        (:meth:`icon2i.Archive.observe`).
         """
         target = (folder if folder is not None else default_directory()) / file_name(
             run, variable, level
@@ -284,7 +291,7 @@ class MeteoHub:
                 if not verify or self._still_good(target, run, variable, level, allow_partial):
                     return target
                 quarantine(target)
-            await self._acquire(target, run, variable, level, allow_partial)
+            await self._acquire(target, run, variable, level, allow_partial, first_seen)
         return target
 
     def _still_good(
@@ -301,9 +308,15 @@ class MeteoHub:
         return True
 
     async def _acquire(
-        self, target: Path, run: datetime, variable: str, level: str | None, allow_partial: bool
+        self,
+        target: Path,
+        run: datetime,
+        variable: str,
+        level: str | None,
+        allow_partial: bool,
+        first_seen: datetime | None,
     ) -> None:
-        seen = self._clock()
+        seen = first_seen or self._clock()
         listed = await self.listing(run, variable)
         if not listed:
             raise Icon2iError(f"MeteoHub has no {variable} for the run {run_name(run)} (yet)")
